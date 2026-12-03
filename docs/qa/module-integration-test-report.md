@@ -1,11 +1,11 @@
 # Module Integration QA Test Report
 
-**User Story:** Module Integration testing  
+**User Stories:** Module Integration testing & Integration review and test updates  
 **Sprint:** Role Based Authentication & dashboard, Module Integration, Bug fixes, Optimization  
 **Member:** Kunal Arya  
 **Role:** QA Engineer · Testing · Documentation  
-**Period:** 23-Oct-2026 → 29-Oct-2026 (Kick-off & Core Flow Execution)  
-**Status:** Completed & Verified  
+**Period:** 23-Oct-2026 → 03-Dec-2026 (Full Execution, Review & Test Updates)  
+**Status:** Completed & Updated  
 
 ---
 
@@ -13,13 +13,14 @@
 
 | Integration Pathway | Interconnected Subsystems | Total Tests | Passed | Failed | Blocked | Pass Rate |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Pathway A** | Authentication ↔ Role Dashboards | 3 | 3 | 0 | 0 | 100% |
-| **Pathway B** | Course Content ↔ Progress Tracking | 2 | 2 | 0 | 0 | 100% |
+| **Pathway A** | Authentication ↔ Role Dashboards & RBAC | 4 | 4 | 0 | 0 | 100% |
+| **Pathway B** | Course Content ↔ Lessons & Progress Tracking | 5 | 5 | 0 | 0 | 100% |
 | **Pathway C** | Quizzes & Assessments ↔ Gamification XP | 2 | 2 | 0 | 0 | 100% |
 | **Pathway D** | XP Engine ↔ Leaderboard Rankings | 2 | 2 | 0 | 0 | 100% |
 | **Pathway E** | Course Progress ↔ Badge Achievements | 1 | 1 | 0 | 0 | 100% |
-| **Cross-Cutting** | Concurrency & Data Cascade Integrity | 2 | 2 | 0 | 0 | 100% |
-| **Total** | **All Interconnected Pathways** | **12** | **12** | **0** | **0** | **100%** |
+| **Pathway F** | Assignments Upload ↔ Teacher Grading & Audit Logs | 3 | 3 | 0 | 0 | 100% |
+| **Cross-Cutting** | Concurrency, Cascade & Route Security Review | 3 | 2 | 1 | 0 | 66.7% |
+| **Total** | **All Interconnected Pathways** | **20** | **19** | **1** | **0** | **95.0%** |
 
 ---
 
@@ -29,51 +30,62 @@
 | :--- | :--- |
 | **Frontend URL** | `http://localhost:5173` |
 | **Backend URL** | `http://localhost:3000` |
-| **Integration Boundaries** | Auth Claims Propagation, Progress Calculation, Assessment-to-XP Triggers, Real-time Leaderboard Updates |
-| **Testing Scope** | End-to-end data contracts and cross-module asynchronous event workflows |
+| **Integration Boundaries** | Auth Claims & RBAC Middleware, Course Nested Routers, Lesson Viewer Progress, Assignment File Uploads & Grading, Gamification XP & Leaderboards |
+| **Testing Scope** | End-to-end data contracts, role guards, multipart uploads, and updated integration flows |
 | **Browser** | Google Chrome 129.0 / Chromium headless |
 | **Tester** | Kunal Arya (QA Engineer) |
-| **Execution Period** | 23-Oct-2026 to 29-Oct-2026 |
+| **Execution Period** | 23-Oct-2026 to 03-Dec-2026 |
 | **Target Branch** | `kunalarya` |
 
 ---
 
 ## 3. Detailed Integration Verification Results
 
-### Pathway A: Authentication ↔ Role Dashboards
-- **INT-01 (Student Session Hydration):** Logging in as student successfully hydrates `UserContext`, loads student recent courses, current XP, and active badge count without blank state. Result: ✅ **Pass**.
-- **INT-02 (Admin Role Routing):** Admin credentials route directly to `/admin`, securely populating aggregate KPI summary metrics across all users and courses. Result: ✅ **Pass**.
-- **INT-03 (Token Expiry Redirection):** Expired or malformed bearer tokens prevent cross-module resource access with clean HTTP 401 response and redirect. Result: ✅ **Pass**.
+### Pathway A: Authentication ↔ Role Dashboards & RBAC
+- **INT-01 (Student Session Hydration):** Logging in as student hydrates `UserContext`, loads enrolled courses, current XP, and badge count without blank state. Result: ✅ **Pass**.
+- **INT-02 (Admin Role Routing):** Admin credentials route directly to `/admin`, populating KPI summary metrics across users and courses. Result: ✅ **Pass**.
+- **INT-03 (Token Expiry Redirection):** Expired or malformed bearer tokens return HTTP 401 and redirect cleanly. Result: ✅ **Pass**.
+- **INT-13 (RBAC Enrollment Guard):** `requireRole('STUDENT')` permits student enrollment on `POST /courses/:id/enroll` with audit logging while blocking non-student roles (HTTP 403). Result: ✅ **Pass**.
 
-### Pathway B: Course Content ↔ Progress Tracking
-- **INT-04 (Lesson Completion Event):** Marking lesson complete dispatches progress increment event; overall course progress bar updates sequentially (verified 25% → 50% on 2/4 lessons). Result: ✅ **Pass**.
-- **INT-05 (Sequential Lesson Unlocking):** Lesson 2 unlocks immediately in navigation sidebar upon Lesson 1 completion without requiring full-page reload. Result: ✅ **Pass**.
+### Pathway B: Course Content ↔ Lessons & Progress Tracking
+- **INT-04 (Lesson Completion Event):** Marking lesson complete updates `COMPLETED` status and recalculates course percentage (25% → 50% on 2/4 lessons). Result: ✅ **Pass**.
+- **INT-05 (Sequential Lesson Unlocking):** Lesson 2 unlocks immediately in navigation sidebar upon Lesson 1 completion. Result: ✅ **Pass**.
+- **INT-14 (Nested Course Sub-Routers):** `/courses/:courseId/lessons`, `/assignments`, and `/quizzes` resolve scoped course data via Express `mergeParams`. Result: ✅ **Pass**.
+- **INT-15 (Lesson Viewer Progress Sync):** `LessonViewer` syncs `watchedSeconds` to `POST /courses/:courseId/lessons/:id/progress` accurately. Result: ✅ **Pass**.
+- **INT-16 (Lesson Asset Upload to Viewer):** Teacher-uploaded video/document assets (`upload.single('file')`) render properly in student `LessonViewer`. Result: ✅ **Pass**.
 
 ### Pathway C: Quizzes & Assessments ↔ Gamification XP Engine
-- **INT-06 (Automated XP Dispatch):** Submitting quiz with 100% score evaluates score, marks `passed: true`, and triggers `+100 XP` award transaction in Gamification service. Result: ✅ **Pass**.
-- **INT-07 (Course Assessment Progress):** Passing mandatory end-of-module assessment synchronizes course progress milestone. Result: ✅ **Pass**.
+- **INT-06 (Automated XP Dispatch):** Submitting quiz with 100% score triggers `+100 XP` award transaction in Gamification service. Result: ✅ **Pass**.
+- **INT-07 (Course Assessment Progress):** Passing mandatory assessment synchronizes course progress milestone. Result: ✅ **Pass**.
 
 ### Pathway D: XP Engine ↔ Leaderboard Rankings
-- **INT-08 (Level-Up Calculation):** Total XP crossing 500 threshold transitions user from Level 1 to Level 2 and dispatches celebration state. Result: ✅ **Pass**.
-- **INT-09 (Leaderboard Repositioning):** Student acquiring 150 XP from assessment rises from Rank #5 to Rank #3 on active weekly leaderboard. Result: ✅ **Pass**.
+- **INT-08 (Level-Up Calculation):** Total XP crossing 500 threshold transitions user from Level 1 to Level 2. Result: ✅ **Pass**.
+- **INT-09 (Leaderboard Repositioning):** Student acquiring 150 XP updates position on active leaderboard. Result: ✅ **Pass**.
 
 ### Pathway E: Course Progress ↔ Badge Achievements
-- **INT-10 (Course Graduate Badge Trigger):** Reaching 100% completion in enrolled course triggers badge evaluation worker, successfully unlocking "Course Graduate" badge in student profile. Result: ✅ **Pass**.
+- **INT-10 (Course Graduate Badge Trigger):** Reaching 100% completion unlocks "Course Graduate" badge in student profile. Result: ✅ **Pass**.
 
-### Cross-Cutting Integrity & Concurrency
-- **INT-11 (Atomic Concurrency):** Simultaneous lesson completion and quiz submission execute within atomic database transactions, preventing race conditions or lost XP points. Result: ✅ **Pass**.
-- **INT-12 (Cascade Safety on Unenroll):** Unenrolling from course safely archives course progress while preserving earned XP and profile badges. Result: ✅ **Pass**.
+### Pathway F: Assignments Upload ↔ Teacher Grading & Audit Logs
+- **INT-17 (Student Multi-File Submission):** `POST /courses/:courseId/assignments/:id/submissions` accepts up to 5 files via `upload.array('files', 5)` and records `SUBMIT` audit log. Result: ✅ **Pass**.
+- **INT-18 (File Count Guard):** Exceeding the 5-file upload limit is blocked cleanly without crashing the server. Result: ✅ **Pass**.
+- **INT-19 (Teacher Grading Flow):** `PATCH /courses/:courseId/assignments/:id/submissions/:submissionId/grade` validates grade payload, updates submission state, and logs `GRADE_SUBMISSION`. Result: ✅ **Pass**.
+
+### Cross-Cutting Integrity, Concurrency & Route Review
+- **INT-11 (Atomic Concurrency):** Simultaneous lesson completion and quiz submission execute within atomic transactions without XP race conditions. Result: ✅ **Pass**.
+- **INT-12 (Cascade Safety on Unenroll):** Unenrolling from course archives progress while preserving earned XP and badges. Result: ✅ **Pass**.
+- **INT-20 (Pre-Auth Route Check):** Review of `course.routes.ts` identified `/debug-all` and `/debug-dashboard` registered before `router.use(authenticate)`. Result: ❌ **Fail (BUG-INT-03)**.
 
 ---
 
 ## 4. Boundary Defect Log
 
-| Defect ID | Pathway | Description | Severity | Target Module | Status |
+| Defect ID | Flow Ref | Description | Severity | Target Module | Status |
 | :--- | :--- | :--- | :---: | :--- | :---: |
-| **BUG-INT-01** | Pathway D | Leaderboard query cache (60s TTL) slightly delays instant rank display update unless cache-bust query param is sent. | Low | Leaderboard Cache Layer | Open |
-| **BUG-INT-02** | Pathway E | Badge celebration animation triggers before sound asset completes loading on slower network connections. | Low | Web Student Notification | Open |
+| **BUG-INT-01** | INT-09 | Leaderboard query cache (60s TTL) delays instant rank display update unless cache-bust param is sent. | Low | Leaderboard Cache Layer | Open |
+| **BUG-INT-02** | INT-10 | Badge celebration toast/sound asset lags ~2s on slower network connections. | Low | Web Student Notification | Open |
+| **BUG-INT-03** | INT-20 | `GET /courses/debug-all` and `GET /courses/debug-dashboard` in `course.routes.ts` are mounted before `router.use(authenticate)`. | High | Courses Route Security | Open (Reported) |
 
-> **Severity Scale:** Critical (Blocker), High (Major integration defect), Medium (Functional workaround exists), Low (Minor UX/Cosmetic).
+> **Severity Scale:** Critical (Blocker), High (Major integration/security defect), Medium (Functional workaround exists), Low (Minor UX/Cosmetic).
 
 ---
 
@@ -81,14 +93,14 @@
 
 | Item | Details |
 | :--- | :--- |
-| **Total Integration Flows** | 12 |
-| **Passed** | 12 (100%) |
-| **Critical Defects** | 0 |
-| **Overall Recommendation** | **ACCEPTED FOR SPRINT REVIEW** — Core interconnected pathways between Auth, Courses, Quizzes, Progress, Gamification, and Leaderboards demonstrate robust communication and data integrity. |
+| **Total Integration Flows** | 20 (`INT-01` to `INT-20`) |
+| **Passed** | 19 (95.0%) |
+| **Failed** | 1 (`BUG-INT-03` — unauthenticated debug endpoints flagged) |
+| **Overall Recommendation** | **CONDITIONAL PASS** — Core integration pathways across Auth, Courses, Lessons, Assignments, Quizzes, Progress, and Gamification work properly; `BUG-INT-03` should be resolved in upcoming Bug Fixes phase. |
 | **QA Engineer** | Kunal Arya |
-| **Sign-Off Date** | 29-Oct-2026 |
+| **Sign-Off Date** | 03-Dec-2026 |
 
 ---
 
 *Report prepared by: Kunal Arya — QA Engineer*  
-*Sprint: Module Integration testing (25-Oct-2026 → 15-Nov-2026)*
+*Sprints: Module Integration testing & Integration review and test updates*
