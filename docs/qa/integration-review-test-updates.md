@@ -4,14 +4,14 @@
 **Sprint:** Role Based Authentication & dashboard, Module Integration, Bug fixes, Optimization  
 **Member:** Kunal Arya  
 **Role:** QA Engineer · Testing · Documentation  
-**Period:** 30-Oct-2026 → 10-Dec-2026  
+**Period:** 30-Oct-2026 → 31-Dec-2026  
 **Status:** Executed & Updated  
 
 ---
 
 ## 1. Purpose
 
-This document records the integration review findings and updated test cases created alongside ongoing development on `main` (nested Course, Lesson Viewer, Assignment submission/grading, Auth/RBAC middleware, Express security/rate-limiting pipeline, and cross-branch router consistency checks). It also tracks retest verification for open boundary defects from the Module Integration matrix.
+This document records the integration review findings and updated test cases created alongside ongoing development on `main` (nested Course, Lesson Viewer, Assignment submission/grading, Auth/RBAC middleware, Express security/rate-limiting pipeline, frontend React Query/routing integrations, and cross-branch dependency checks). It also tracks retest verification for open boundary defects ahead of the Bug Fixes phase.
 
 ---
 
@@ -19,11 +19,11 @@ This document records the integration review findings and updated test cases cre
 
 | Module / Area | Key Integration Points Reviewed | Files / Routes Inspected |
 | :--- | :--- | :--- |
-| **Courses & Enrollments** | Nested sub-routers (`/lessons`, `/assignments`, `/quizzes`), student enrollment/unenrollment with audit logging, teacher course CRUD | `course.routes.ts`, `CourseBrowser.tsx`, `CourseDetails.tsx`, `Courses.tsx` |
-| **Lessons & Lesson Viewer** | Video/document upload (`multer`), lesson playback/viewer, student progress sync via `POST /:courseId/lessons/:id/progress` | `lesson.routes.ts`, `LessonViewer.tsx`, `CourseView.tsx` |
+| **Courses & Enrollments** | Nested sub-routers (`/lessons`, `/assignments`, `/quizzes`), student enrollment/unenrollment with audit logging, teacher course CRUD, `CourseBrowser` filters | `course.routes.ts`, `CourseBrowser.tsx`, `CourseDetails.tsx`, `Courses.tsx`, `CourseView.tsx` |
+| **Lessons & Lesson Viewer** | Video/document upload (`multer`), `VIDEO`/`DOCUMENT`/HTML rendering, student progress sync via `POST /:courseId/lessons/:id/progress`, `completeMutation` state | `lesson.routes.ts`, `LessonViewer.tsx` |
 | **Assignments & Grading** | Student multi-file upload (`POST /:id/submissions`, max 5 files), submission delete, teacher grading (`PATCH /:id/submissions/:submissionId/grade`) | `assignment.routes.ts`, `assignment.schema.ts` |
-| **Auth & RBAC Middleware** | `authenticate` JWT guard, `requireRole('STUDENT')` vs `requireRole('ADMIN', 'TEACHER')`, strict `ADMIN`-only dashboard guard, audit log middleware | `auth.middleware.ts`, `rbac.middleware.ts`, `admin.routes.ts` |
-| **App Middleware & Security Stack** | `authLimiter` (10 req/15m), `globalLimiter` (300 req/15m), `helmet` (`crossOriginResourcePolicy: cross-origin`), `cors` credentials/headers, `/health`, JSON 404 & `globalErrorHandler`, router mount sync | `apps/server/src/app.ts`, `apps/web/src/App.tsx` |
+| **Auth & RBAC Middleware** | `authenticate` JWT guard, `requireRole('STUDENT')` vs `requireRole('ADMIN', 'TEACHER')`, strict `ADMIN`-only dashboard guard, `optionalAuthenticate`, `requireSelfOrAdmin` | `auth.middleware.ts`, `rbac.middleware.ts`, `admin.routes.ts` |
+| **App Middleware & Security Stack** | `authLimiter` (10 req/15m), `globalLimiter` (300 req/15m), `helmet` (`crossOriginResourcePolicy: cross-origin`), `cors` credentials/headers, `/health`, JSON 404 & `globalErrorHandler`, router/middleware sync | `apps/server/src/app.ts`, `apps/server/src/core/`, `apps/web/src/App.tsx` |
 
 ---
 
@@ -44,29 +44,36 @@ This document records the integration review findings and updated test cases cre
 | **INT-23** | Helmet CORP & CORS ➔ Media Assets | Frontend (`QueryProvider`) fetches course/lesson uploaded files and API data with credentials & `Authorization` header | `helmet` `cross-origin` policy and `cors` allow media playback and authenticated requests cleanly | ☑ Pass |
 | **INT-24** | Health Probe & JSON 404 Fallback | Request `GET /health` and an undefined API path `/api/v1/unknown-route` | `/health` returns `200 OK` (skipped from `morgan` logs); undefined routes return JSON `404 NOT_FOUND` | ☑ Pass |
 | **INT-25** | Global Limiter & Error Handler | Trigger unhandled error / malformed JSON (> 10mb limit) across mounted routers | `globalErrorHandler` catches errors last and returns structured JSON without leaking stack traces | ☑ Pass |
-| **INT-26** | App Router Imports ➔ Module Sync | Verify all routers imported in `app.ts` (`subjects`, `classes`, `gamification`, `teacher`) and `course.routes.ts` (`quizzes`) resolve on branch | Imported module files (`subjects`, `classes`, `gamification`, `teacher`, `quizzes`) are absent in current merged tree | ☒ Defect (BUG-INT-04) |
+| **INT-26** | App Router & Middleware Sync | Verify routers (`subjects`, `classes`, `gamification`, `teacher`, `quizzes`) and core middleware (`validate`, `audit`, `upload`, `error`) resolve on branch | Imported module routers and core middleware files are absent in current merged tree | ☒ Defect (BUG-INT-04) |
+| **INT-27** | Student Enroll ➔ `CourseView` Route | Enroll from `StudentCoursesPage` (`Courses.tsx`), triggering `navigate('/student/courses/${courseId}')` | Redirects to populated course view; currently `student/CourseView.tsx` renders stub placeholder (`<h1>CourseView</h1>`) | ☒ Defect (BUG-INT-05) |
+| **INT-28** | Query Cache Sync (`['courses']`) | Enroll or unenroll on `StudentCoursesPage` and inspect `CourseBrowser` / `My Enrollments` tab | `queryClient.invalidateQueries({ queryKey: ['courses'] })` refreshes enrollment badges and progress bars across views | ☑ Pass |
+| **INT-29** | `CourseBrowser` Filter & Metadata | Toggle between `All Courses` and `My Enrollments` in `CourseBrowser.tsx` | Filters enrolled courses accurately; displays subject badge, estimated hours, XP reward, and rounded progress % | ☑ Pass |
+| **INT-30** | `LessonViewer` Media Type Switch | Open lessons of type `VIDEO`, `DOCUMENT`, and rich text in `LessonViewer.tsx` | Renders `<video controls>`, `<iframe>` (`#toolbar=0`), or text content cleanly with `+{xpReward} XP` badge | ☑ Pass |
+| **INT-31** | `LessonViewer` Complete Button Guard | Click `Mark as Complete & Continue` on active lesson while mutation is in flight | Button disables and shows `'Saving...'` state during `completeMutation.isPending` to prevent duplicate requests | ☑ Pass |
+| **INT-32** | Deactivated User Auth Check | Call protected endpoint with valid unexpired JWT after `user.isActive` is set to `false` | `authenticate` middleware queries Prisma user record and rejects with `User account is deactivated` (HTTP 401) | ☑ Pass |
 
 ---
 
 ## 4. Defect Review & Retest Updates
 
-| Defect ID | Original Ref | Summary | Previous Status | Updated Status (10-Dec-2026) | Verification Notes |
+| Defect ID | Original Ref | Summary | Previous Status | Updated Status (31-Dec-2026) | Verification Notes |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **BUG-INT-01** | INT-09 | Leaderboard cache TTL (60s) delays instant rank refresh after XP gain | Open | Open (Pending Fix) | Cache invalidation hook still pending in gamification/leaderboard module |
+| **BUG-INT-01** | INT-09 | Leaderboard cache TTL (60s) delays instant rank refresh after XP gain | Open | Open (Queued for Bug Fixes) | Carry-over to `03-Jan-2027` Bug Fixes phase |
 | **BUG-INT-02** | INT-10 | Badge notification toast/sound asset lags ~2s on slow networks | Open | Open (Low Priority) | Non-blocking cosmetic delay; deferred to optimization phase |
-| **BUG-INT-03** | INT-20 | `GET /courses/debug-all` and `GET /courses/debug-dashboard` placed before `router.use(authenticate)` in `course.routes.ts` | Open (High) | Open (High — Awaiting Dev Fix) | Verified still present in `course.routes.ts` before `router.use(authenticate)` |
-| **BUG-INT-04** | INT-26 | `app.ts` and `course.routes.ts` import `subjectRouter`, `classRouter`, `gamificationRouter`, `teacherRouter`, and `quizRouter` before those modules are merged | New | **Open (Medium — Branch Sync)** | Server startup / TypeScript compilation fails unless remaining module branches are merged into `main` |
+| **BUG-INT-03** | INT-20 | `GET /courses/debug-all` and `GET /courses/debug-dashboard` placed before `router.use(authenticate)` in `course.routes.ts` | Open (High) | Open (High — Queued for Bug Fixes) | Still present before `router.use(authenticate)` in `course.routes.ts` |
+| **BUG-INT-04** | INT-26 | `app.ts` and route modules import `subjectRouter`, `classRouter`, `gamificationRouter`, `teacherRouter`, `quizRouter`, and `validate`/`audit`/`upload`/`error` middleware before merge | Open (Medium) | Open (Medium — Expanded Scope) | Confirmed `apps/server/src/core/middleware/` on `origin/main` only contains `auth.middleware.ts` and `rbac.middleware.ts` |
+| **BUG-INT-05** | INT-27 | `StudentCoursesPage` navigates to `/student/courses/${courseId}`, but `student/CourseView.tsx` is still a stub placeholder instead of rendering course details/lessons | New | **Open (High — Queued for Bug Fixes)** | Full UI exists in `pages/courses/CourseDetails.tsx` / `LessonViewer.tsx`; route wiring needs alignment |
 
 ---
 
 ## 5. Summary
 
-- **Total Review & Updated Integration Scenarios:** 14 (`INT-13` to `INT-26`)
-- **Passed:** 12
-- **New Findings Logged (`04-Dec → 10-Dec`):** 1 (`BUG-INT-04`)
-- **Carried Over Open Defects:** 3 (`BUG-INT-01`, `BUG-INT-02`, `BUG-INT-03`)
+- **Total Review & Updated Integration Scenarios:** 20 (`INT-13` to `INT-32`)
+- **Passed:** 17
+- **New Finding Logged (`10-Dec → 31-Dec`):** 1 (`BUG-INT-05`)
+- **Open Defects Handed Off to Bug Fixes (`03-Jan-2027`):** 5 (`BUG-INT-01` to `BUG-INT-05`)
 
 ---
 
 *Prepared and reviewed by: Kunal Arya — QA Engineer*  
-*Period: 30-Oct-2026 → 10-Dec-2026*
+*Period: 30-Oct-2026 → 31-Dec-2026*
